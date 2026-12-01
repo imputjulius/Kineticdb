@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>KineticDB - Physical AI</title>
+    <style>
+        body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 25px; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .controls { display: flex; gap: 10px; align-items: center; }
+        select, button { padding: 10px 14px; border-radius: 6px; font-weight: bold; cursor: pointer; border: none; }
+        select { background: #1e293b; color: white; border: 1px solid #475569; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 20px; }
+        .card { background: #1e293b; padding: 18px; border-radius: 8px; border: 1px solid #334155; }
+        .card h3 { margin: 0; color: #94a3b8; font-size: 12px; }
+        .card p { margin: 8px 0 0; font-size: 26px; font-weight: bold; }
+        .chart-box { background: #1e293b; padding: 18px; border-radius: 8px; margin-top: 20px; border: 1px solid #334155; }
+        canvas { width: 100%; height: 300px; display: block; }
+        .banner { margin-top: 20px; background: #1e293b; border: 1px solid #3b82f6; padding: 15px 20px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div><h1 style="margin:0;">⚡ KineticDB <span style="background:#10b981;color:#022c22;padding:3px 8px;border-radius:12px;font-size:12px;">BETA</span></h1></div>
+        <div class="controls">
+            <input type="file" id="csv-in" accept=".csv" style="display:none" onchange="uploadFile(event)">
+            <button style="background:#8b5cf6;color:white;" onclick="document.getElementById('csv-in').click()">📤 Carica CSV</button>
+            <select id="sel" onchange="loadTelemetry(this.value)"></select>
+            <button style="background:#10b981;color:#022c22;" onclick="exportCSV(true)">🛡️ Esporta Sicuro AI</button>
+            <button style="background:#475569;color:white;" onclick="exportCSV(false)">⬇️ CSV Completo</button>
+        </div>
+    </div>
+    <div class="grid">
+        <div class="card"><h3>SESSIONE</h3><p id="s-id">-</p></div>
+        <div class="card"><h3>FRAME PULITI</h3><p id="f-cnt">0</p></div>
+        <div class="card"><h3>COLLISIONI (>85N)</h3><p id="c-cnt" style="color:#ef4444;">0</p></div>
+    </div>
+    <div class="chart-box"><canvas id="chart" width="1000" height="300"></canvas></div>
+    <div class="banner">
+        <span>🚀 <strong>Pipeline Custom (ROS 2 / OPC UA) per aziende e laboratori</strong></span>
+        <a href="mailto:julius8840@gmail.com"><button style="background:#f59e0b;color:#0f172a;">💼 Contattaci</button></a>
+    </div><script>
+        let currentData = [];
+
+        function uploadFile(ev) {
+            const f = ev.target.files.item(0);
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = async function(e) {
+                const res = await fetch('/api/upload', { method: 'POST', body: e.target.result });
+                const out = await res.json();
+                alert("Salvati: " + out.saved + " | Scartati: " + out.discarded);
+                loadSessions();
+            };
+            r.readAsText(f);
+            ev.target.value = '';
+        }
+
+        async function loadSessions() {
+            const res = await fetch('/api/sessions');
+            const list = await res.json();
+            const sel = document.getElementById('sel');
+            sel.innerHTML = '';
+            list.forEach(s => {
+                const o = document.createElement('option');
+                o.value = s.id;
+                o.text = "Sessione #" + s.id + " (" + s.model + ")";
+                sel.appendChild(o);
+            });
+            if (list.length > 0) loadTelemetry(sel.value);
+        }
+
+        async function loadTelemetry(id) {
+            const res = await fetch('/api/telemetry?session=' + id);
+            currentData = await res.json();
+            document.getElementById('s-id').innerText = "#" + id;
+            document.getElementById('f-cnt').innerText = currentData.length;
+            document.getElementById('c-cnt').innerText = currentData.filter(d => d.collision).length;
+            drawChart(currentData);
+        }
+
+        function drawChart(data) {
+            const c = document.getElementById('chart'), ctx = c.getContext('2d');
+            const W = c.width, H = c.height, p = 35;
+            ctx.clearRect(0, 0, W, H);
+            ctx.strokeStyle = '#334155'; ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif';
+            for (let i = 0; i <= 5; i++) {
+                let y = H - p - (i * 0.2) * (H - p * 2);
+                ctx.beginPath(); ctx.moveTo(p, y); ctx.lineTo(W - p, y); ctx.stroke();
+                ctx.fillText(i * 20, 8, y + 4);
+            }
+            let yLim = H - p - 0.85 * (H - p * 2);
+            ctx.strokeStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(p, yLim); ctx.lineTo(W - p, yLim); ctx.stroke();
+            if (data.length < 2) return;
+            let step = (W - p * 2) / (data.length - 1);
+            ['force', 'torque'].forEach((k, idx) => {
+                ctx.strokeStyle = idx === 0 ? '#3b82f6' : '#10b981'; ctx.lineWidth = 3; ctx.beginPath();
+                data.forEach((d, i) => {
+                    let x = p + i * step, y = H - p - (Math.min(d[k], 100) / 100) * (H - p * 2);
+                    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+                data.forEach((d, i) => {
+                    let x = p + i * step, y = H - p - (Math.min(d[k], 100) / 100) * (H - p * 2);
+                    ctx.fillStyle = (k === 'force' && d.collision) ? '#ef4444' : ctx.strokeStyle;
+                    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+                });
+            });
+        }
+
+        function exportCSV(safe) {
+            const rows = safe ? currentData.filter(r => !r.collision) : currentData;
+            let csv = "session,time_ms,torque,force,collision\n";
+            rows.forEach(r => csv += `${r.session},${r.time},${r.torque},${r.force},${r.collision}\n`);
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+            a.download = safe ? 'kineticdb_SAFE.csv' : 'kineticdb_FULL.csv';
+            a.click();
+        }
+
+        loadSessions();
+    </script>
+</body>
+</html>
