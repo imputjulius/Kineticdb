@@ -24,6 +24,7 @@
         <div class="controls">
             <input type="file" id="csv-in" accept=".csv" style="display:none" onchange="uploadFile(event)">
             <button style="background:#8b5cf6;color:white;" onclick="document.getElementById('csv-in').click()">📤 Carica CSV</button>
+            <button style="background:#0284c7;color:white;" onclick="loadDemo()">⚡ Prova Demo</button>
             <select id="sel" onchange="loadTelemetry(this.value)"></select>
             <button style="background:#10b981;color:#022c22;" onclick="exportCSV(true)">🛡️ Esporta Sicuro AI</button>
             <button style="background:#475569;color:white;" onclick="exportCSV(false)">⬇️ CSV Completo</button>
@@ -40,7 +41,13 @@
         <button onclick="navigator.clipboard.writeText('juliusl8840@gmail.com'); alert('Email copiata negli appunti: juliusl8840@gmail.com\nScrivici per integrazioni custom ROS 2 / OPC UA!');" style="background:#f59e0b;color:#0f172a;">💼 Contattaci</button>
     </div><script>
         let currentData = [];
-
+        async function loadDemo() {
+    const demoCsv = "timestamp_ms,joint_1_torque,gripper_force\n0,14.20,0.50\n10,14.85,0.52\n20,16.10,0.55\n30,19.40,1.10\n40,24.75,12.40\n50,31.20,45.80\n60,38.90,78.50\n70,42.15,91.20\n80,39.50,86.40\n90,35.10,62.00\n100,999.99,-15.00\n110,33.40,58.10\n120,28.90,41.20\n130,21.50,15.00\n140,15.30,1.20";
+    const res = await fetch('/api/upload', { method: 'POST', body: demoCsv });
+    const out = await res.json();
+    alert("Demo elaborata nel cloud!\nFrame puliti salvati: " + out.saved + "\nPacchetti corrotti scartati: " + out.discarded);
+    loadSessions();
+}
         function uploadFile(ev) {
             const f = ev.target.files.item(0);
             if (!f) return;
