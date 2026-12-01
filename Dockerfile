@@ -1,7 +1,7 @@
 FROM eclipse-temurin:17-jdk
 WORKDIR /app
 COPY . .
-RUN curl -L https://maven.org -o slf4j-api-2.0.12.jar
-RUN curl -L https://maven.org -o slf4j-nop-2.0.12.jar
+RUN rm -f *.jar
+RUN sh -c 'URL="https://maven.org"; curl -fSL "$URL" -o sqlite.jar'
 RUN javac KineticEngine.java
-CMD ["java", "-cp", ".:*", "KineticEngine"]
+CMD ["java", "-cp", ".:sqlite.jar", "KineticEngine"]
